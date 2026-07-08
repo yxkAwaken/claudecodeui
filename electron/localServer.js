@@ -14,6 +14,7 @@ const HEALTH_TIMEOUT_MS = 1000;
 const SERVER_START_TIMEOUT_MS = 30000;
 const MAX_STARTUP_LOG_LINES = 300;
 const SERVER_MARKER_PATH = path.join(os.homedir(), '.cloudcli', 'local-server.json');
+const PREFERRED_PORT_FILE_PATH = path.join(os.homedir(), '.cloudcli', 'server-port');
 const LOCAL_SERVER_URL_ENV_KEYS = [
   'CLOUDCLI_DESKTOP_LOCAL_SERVER_URL',
   'CLOUDCLI_LOCAL_SERVER_URL',
@@ -88,7 +89,34 @@ function getFreePort() {
   });
 }
 
+function parsePort(rawPort) {
+  const port = Number.parseInt(String(rawPort || '').trim(), 10);
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
+async function readPreferredPort() {
+  for (const key of LOCAL_SERVER_PORT_ENV_KEYS) {
+    const port = parsePort(process.env[key]);
+    if (port) return port;
+  }
+
+  try {
+    const raw = await fs.readFile(PREFERRED_PORT_FILE_PATH, 'utf8');
+    const port = parsePort(raw);
+    if (port) return port;
+  } catch {
+    // No preferred port configured.
+  }
+
+  return null;
+}
+
 async function chooseServerPort(host) {
+  const preferred = await readPreferredPort();
+  if (preferred && (await isPortAvailable(preferred, host))) {
+    return preferred;
+  }
+
   if (await isPortAvailable(DEFAULT_PORT, host)) {
     return DEFAULT_PORT;
   }
